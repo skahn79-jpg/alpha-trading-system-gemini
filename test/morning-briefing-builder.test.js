@@ -146,6 +146,30 @@ describe('morning briefing builder', () => {
     assert.equal(briefing.totals.pnl, null);
   });
 
+  it('drops a same-day bar so a later rebuild stays on the prior close', async () => {
+    const { deps } = baseDeps();
+    const inner = deps.fetchDailyCandles;
+    deps.fetchDailyCandles = async (code) => {
+      const rows = await inner(code);
+      rows.push({
+        date: '20261126',
+        open: 999999,
+        high: 999999,
+        low: 999999,
+        close: 999999,
+        price: 1,
+        nxtPrice: 2,
+      });
+      return rows;
+    };
+    const briefing = await buildMorningBriefing(deps);
+    const samsung = briefing.holdings.find((h) => h.code === '005930');
+    assert.equal(samsung.prevClose, 70000);
+    assert.equal(samsung.asOf, '2026-11-25');
+    assert.equal(samsung.priceBasis, 'prev_close');
+    assert.notEqual(samsung.prevClose, 999999);
+  });
+
   it('marks a missing price instead of inventing one', async () => {
     const { deps } = baseDeps({ fail: new Set(['005930']) });
     const briefing = await buildMorningBriefing(deps);

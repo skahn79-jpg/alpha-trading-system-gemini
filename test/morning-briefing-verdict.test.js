@@ -6,7 +6,7 @@ const { decideHoldingVerdict, LABELS } = require('../lib/alerts/briefingVerdict'
 const { resolveBriefingConfig, parseFraction, DEFAULT_HOLDINGS } = require('../lib/alerts/briefingConfig');
 const { resolveBriefingHoldings, avgPriceFor } = require('../lib/alerts/briefingHoldings');
 const { decideBriefingSlot } = require('../lib/alerts/briefingSchedule');
-const { sanitizeNewsSummary } = require('../lib/alerts/briefingNews');
+const { sanitizeNewsSummary, summarizeBriefingNews } = require('../lib/alerts/briefingNews');
 const { PAPER_LIVE } = require('../lib/alerts/mosConfig');
 
 const quiet = {
@@ -159,5 +159,24 @@ describe('morning briefing news guard', () => {
   it('keeps a summary that only repeats the linked title', () => {
     const kept = sanitizeNewsSummary('삼성전자 실적 https://news.example/a', items);
     assert.equal(kept, '삼성전자 실적 https://news.example/a');
+  });
+
+  it('asks the model only when a key is present and still drops a made-up number', async () => {
+    const none = await summarizeBriefingNews(items, { apiKey: '', post: async () => { throw new Error('should not post'); } });
+    assert.equal(none, null);
+    const kept = await summarizeBriefingNews(items, {
+      apiKey: 'test-key',
+      post: async () => ({
+        data: { candidates: [{ content: { parts: [{ text: '삼성전자 실적 https://news.example/a' }] } }] },
+      }),
+    });
+    assert.equal(kept, '삼성전자 실적 https://news.example/a');
+    const dropped = await summarizeBriefingNews(items, {
+      apiKey: 'test-key',
+      post: async () => ({
+        data: { candidates: [{ content: { parts: [{ text: '상승 12% https://news.example/a' }] } }] },
+      }),
+    });
+    assert.equal(dropped, null);
   });
 });

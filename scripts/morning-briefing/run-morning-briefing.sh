@@ -43,7 +43,7 @@ healthcheck() {
 }
 
 post_briefing() {
-  curl -sS --max-time 120 -X POST "$BASE/api/alerts/briefing/morning" \
+  curl -sS --max-time 180 -X POST "$BASE/api/alerts/briefing/morning" \
     -H "Content-Type: application/json" \
     -H "X-App-Key: ${APP_API_KEY:-}" \
     -H "X-Briefing-Secret: ${ALERT_CHECK_SECRET:-${BRIEFING_TRIGGER_SECRET:-}}" \
