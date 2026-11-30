@@ -127,10 +127,16 @@ function sendToToken(token, payload) {
 }
 
 /** 등록된 모든 기기로 알림 발송 */
-async function sendPushToAll({ title, body, sound = "default" }) {
+async function sendPushToAll({ title, body, sound = "default", extra = null }) {
   if (!isConfigured()) return { ok: false, sent: 0, reason: "APNS_KEY_ID / APNS_PRIVATE_KEY 환경변수 미설정" };
   if (!tokens.size) return { ok: false, sent: 0, reason: "등록된 기기가 없습니다 (앱을 한 번 실행해 알림 권한을 허용하세요)" };
   const payload = { aps: { alert: { title, body }, sound } };
+  if (extra && typeof extra === "object") {
+    for (const [key, value] of Object.entries(extra)) {
+      if (key === "aps" || key === "token") continue;
+      payload[key] = value;
+    }
+  }
   const results = [];
   for (const t of [...tokens]) {
     results.push(await sendToToken(t, payload));

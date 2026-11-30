@@ -9759,11 +9759,110 @@ function LeftPanel({ stocks, quotes, selectedCode, setSelectedCode, reload, load
   );
 }
 
+function MorningBriefingCard() {
+  const [data, setData] = useState(null);
+  const [status, setStatus] = useState("loading");
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    fetchJson("/api/alerts/briefing/latest")
+      .then((payload) => {
+        if (stop) return;
+        setData(payload);
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (stop) return;
+        setStatus("empty");
+      });
+    return () => { stop = true; };
+  }, []);
+
+  const won = (value) => (value == null || Number.isNaN(Number(value)) ? "데이터 없음" : `${Number(value).toLocaleString("ko-KR")}원`);
+  const pct = (value) => (value == null || Number.isNaN(Number(value)) ? "데이터 없음" : `${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(2)}%`);
+  const verdictOf = (code) => (data?.verdicts || []).find((row) => row.code === code);
+
+  return (
+    <div className="panel">
+      <div className="panel-title">
+        <span>아침 브리핑</span>
+        <span className="tag">전일 종가 · 알림 전용</span>
+      </div>
+      <div className="panel-body">
+        {status === "loading" && <div className="sub">불러오는 중…</div>}
+        {status === "empty" && <div className="sub">오늘 브리핑이 아직 없습니다.</div>}
+        {status === "ready" && data?.marketClosed && (
+          <div className="sub">{data.note || "오늘은 휴장입니다. 정규 브리핑을 생략했습니다."}</div>
+        )}
+        {status === "ready" && data && !data.marketClosed && (
+          <>
+            {data.partial && <div className="sub">일부 데이터를 가져오지 못했습니다.</div>}
+            <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+              <span className="sub">합계 평가액</span>
+              <strong>{won(data.totals?.marketValue)}</strong>
+            </div>
+            {(data.holdings || []).map((holding) => {
+              const verdict = verdictOf(holding.code);
+              return (
+                <div key={holding.code} className="row" style={{ justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
+                  <div>
+                    <div><span className="pill">{verdict?.label || "관망"}</span> {holding.name} {holding.qty != null ? `${holding.qty}주` : ""}</div>
+                    <div className="sub">
+                      {holding.unavailable || holding.prevClose == null
+                        ? "전일 종가 데이터 없음"
+                        : `전일 종가 ${won(holding.prevClose)} · ${pct(holding.changePct)}`}
+                      {holding.pnl != null ? ` · 손익 ${won(holding.pnl)}` : ""}
+                    </div>
+                  </div>
+                  <strong>{won(holding.marketValue)}</strong>
+                </div>
+              );
+            })}
+            <div className="sub">진입 후보 {data.mos?.enterCount ?? 0}건 · 알림 전용</div>
+            <button className="btn small" type="button" onClick={() => setOpen((v) => !v)} style={{ marginTop: 8 }}>
+              {open ? "간단히" : "자세히"}
+            </button>
+            {open && (
+              <div style={{ marginTop: 10 }}>
+                <div className="sub">
+                  {data.macro?.unavailable
+                    ? "매크로 데이터를 가져오지 못했습니다."
+                    : `VIX ${data.macro?.vix ?? "데이터 없음"} · USD/KRW ${data.macro?.usdKrw ?? "데이터 없음"} · FRED ${data.macro?.fredMood || "데이터 없음"}`}
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  <div>야간 미국장 · 정규장 종가</div>
+                  {data.usOvernight?.unavailable && <div className="sub">미국장 데이터를 가져오지 못했습니다.</div>}
+                  {(data.usOvernight?.items || []).map((item) => (
+                    <div key={item.symbol} className="sub">
+                      {item.unavailable || item.close == null
+                        ? `${item.name || item.symbol} · 데이터 없음`
+                        : `${item.name || item.symbol} ${item.close} · ${pct(item.changePct)}`}
+                    </div>
+                  ))}
+                  {data.usOvernight?.context && <div className="sub">{data.usOvernight.context}</div>}
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  {(data.news?.general || []).slice(0, 3).map((item) => (
+                    <div key={item.url}><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></div>
+                  ))}
+                  {data.news?.unavailable && <div className="sub">뉴스를 가져오지 못했습니다.</div>}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+        <div className="footer-note">{data?.disclaimer || "알림·참고용입니다. 투자 권유가 아닙니다. Paper/Live 실주문은 잠겨 있습니다. 숫자는 전일 종가·공개 시세 기준일 수 있고, 지연·누락이 있을 수 있습니다. 판단과 주문은 본인 책임입니다."}</div>
+      </div>
+    </div>
+  );
+}
+
 function Dashboard({ market, selected, stocks }) {
   const q = selected || {};
   const sig = calcSignal(q);
   return (
     <div className="grid">
+      <MorningBriefingCard />
       <div className="panel">
         <div className="panel-title">시장 지수</div>
         <div className="panel-body">

@@ -155,4 +155,11 @@ async function fetchAxiosNews(limit = 8) {
   return result;
 }
 
-module.exports = { fetchFearGreed, fetchGlobalCrypto, fetchRegulationNews, fetchAxiosNews, fetchGoogleNews };
+module.exports = {
+  fetchFearGreed,
+  fetchGlobalCrypto,
+  fetchRegulationNews,
+  fetchAxiosNews,
+  fetchGoogleNews,
+  fetchNewsWithFallback,
+};

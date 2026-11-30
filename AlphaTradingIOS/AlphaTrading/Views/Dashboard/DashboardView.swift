@@ -9,6 +9,8 @@ struct DashboardView: View {
     @State private var fx: FxResponse?
     @State private var sectorTrends: SectorTrendsResponse?
     @State private var mosBoard: MosBoardResponse?
+    @State private var morningBriefing: MorningBriefingResponse?
+    @State private var showBriefingDetail = false
     // 환율 실시간 갱신 (30초)
     private let fxTimer = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -35,7 +37,8 @@ struct DashboardView: View {
                         }
                     }
 
-                    // 요약(위): 지수 → MOS → 환율 → 수출입
+                    // 요약(위): 지수 → 아침 브리핑 → MOS → 환율 → 수출입
+                    morningBriefingSection
                     mosOpportunitySection
                     fxSection
                     tradeSummarySection
@@ -70,6 +73,7 @@ struct DashboardView: View {
         async let fxTask = try? APIClient.shared.get("/api/fx") as FxResponse
         async let sectorTask = try? APIClient.shared.get("/api/sector/trends") as SectorTrendsResponse
         async let mosTask = try? APIClient.shared.get("/api/alerts/mos/board") as MosBoardResponse
+        async let briefingTask = try? APIClient.shared.get("/api/alerts/briefing/latest") as MorningBriefingResponse
         _ = await indexTask
         tradeReport = await tradeTask
         featured = await featuredTask
@@ -78,6 +82,146 @@ struct DashboardView: View {
         fx = await fxTask
         sectorTrends = await sectorTask
         mosBoard = await mosTask
+        morningBriefing = await briefingTask
+    }
+
+    // MARK: - 아침 브리핑 (08:00 KST, 전일 종가)
+
+    @ViewBuilder
+    private var morningBriefingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "sun.max.fill")
+                    .foregroundStyle(AppTheme.accent)
+                Text(morningBriefing?.headlineDate ?? "아침 브리핑")
+                    .font(.paperlogy(16, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Spacer()
+                Text("전일 종가")
+                    .font(.paperlogy(10, weight: .medium))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+
+            if morningBriefing == nil {
+                Text("오늘 브리핑이 아직 없습니다.")
+                    .font(.paperlogy(12))
+                    .foregroundStyle(AppTheme.textSecondary)
+            } else if morningBriefing?.marketClosed == true {
+                Text(morningBriefing?.note ?? "오늘은 휴장입니다. 정규 브리핑을 생략했습니다.")
+                    .font(.paperlogy(13))
+                    .foregroundStyle(AppTheme.textPrimary)
+            } else if let briefing = morningBriefing {
+                if briefing.partial == true {
+                    Text("일부 데이터를 가져오지 못했습니다.")
+                        .font(.paperlogy(11, weight: .medium))
+                        .foregroundStyle(AppTheme.down)
+                }
+                HStack {
+                    Text("합계 평가액")
+                        .font(.paperlogy(12))
+                        .foregroundStyle(AppTheme.textSecondary)
+                    Spacer()
+                    Text(BriefingFormat.won(briefing.totals?.marketValue))
+                        .font(.paperlogy(16, weight: .bold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                }
+                if let holdings = briefing.holdings, !holdings.isEmpty {
+                    ForEach(holdings) { holding in
+                        Button {
+                            showBriefingDetail = true
+                        } label: {
+                            briefingHoldingRow(holding, verdict: briefing.verdict(for: holding.code))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    Text("보유 평가를 표시할 수 없습니다.")
+                        .font(.paperlogy(12))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                HStack {
+                    Text("진입 후보 \(briefing.mos?.enterCount ?? 0)건")
+                        .font(.paperlogy(12, weight: .semibold))
+                        .foregroundStyle(AppTheme.accent)
+                    Spacer()
+                    Text("알림 전용")
+                        .font(.paperlogy(10))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+            }
+
+            Text(morningBriefing?.disclaimer ?? BriefingFormat.fallbackDisclaimer)
+                .font(.paperlogy(9))
+                .foregroundStyle(AppTheme.textSecondary)
+                .lineLimit(3)
+        }
+        .padding(16)
+        .background(AppTheme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .sheet(isPresented: $showBriefingDetail) {
+            if let briefing = morningBriefing {
+                MorningBriefingDetailView(briefing: briefing)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func briefingHoldingRow(_ holding: BriefingHolding, verdict: BriefingVerdict?) -> some View {
+        HStack(spacing: 8) {
+            Text(verdict?.label ?? "관망")
+                .font(.paperlogy(10, weight: .bold))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(verdictColor(verdict?.label).opacity(0.2))
+                .foregroundStyle(verdictColor(verdict?.label))
+                .clipShape(Capsule())
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(holding.name) \(BriefingFormat.qty(holding.qty))")
+                    .font(.paperlogy(14, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text(holdingLine(holding))
+                    .font(.paperlogy(10))
+                    .foregroundStyle(AppTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(BriefingFormat.won(holding.marketValue))
+                    .font(.paperlogy(13, weight: .semibold))
+                    .foregroundStyle(AppTheme.textPrimary)
+                Text(holding.unavailable == true ? "데이터 없음" : BriefingFormat.percent(holding.changePct))
+                    .font(.paperlogy(10))
+                    .foregroundStyle(changeColor(holding.changePct))
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func holdingLine(_ holding: BriefingHolding) -> String {
+        if holding.unavailable == true || holding.prevClose == nil {
+            return "전일 종가 데이터 없음"
+        }
+        let close = BriefingFormat.won(holding.prevClose)
+        if let pnl = holding.pnl, holding.avgPrice != nil {
+            return "전일 종가 \(close) · 손익 \(BriefingFormat.won(pnl))"
+        }
+        return "전일 종가 \(close)"
+    }
+
+    private func verdictColor(_ label: String?) -> Color {
+        switch label {
+        case "분할익절": return AppTheme.up
+        case "추격금지": return AppTheme.down
+        case "보유": return AppTheme.accent
+        default: return AppTheme.textSecondary
+        }
+    }
+
+    private func changeColor(_ value: Double?) -> Color {
+        guard let value else { return AppTheme.textSecondary }
+        if value > 0 { return AppTheme.up }
+        if value < 0 { return AppTheme.down }
+        return AppTheme.textSecondary
     }
 
     // MARK: - MOS 기회 (요약)
@@ -509,4 +653,180 @@ struct SectorTrend: Decodable {
 struct SectorLeader: Decodable {
     let code: String
     let name: String
+}
+
+struct MorningBriefingDetailView: View {
+    let briefing: MorningBriefingResponse
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if briefing.marketClosed == true {
+                        Text(briefing.note ?? "오늘은 휴장입니다.")
+                            .font(.paperlogy(14))
+                            .foregroundStyle(AppTheme.textPrimary)
+                    } else {
+                        holdingsBlock
+                        mosBlock
+                        macroBlock
+                        usBlock
+                        newsBlock
+                    }
+                    Text(briefing.disclaimer ?? BriefingFormat.fallbackDisclaimer)
+                        .font(.paperlogy(11))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+                .padding(16)
+            }
+            .background(AppTheme.background)
+            .navigationTitle(briefing.headlineDate)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var holdingsBlock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("보유 평가 · 전일 종가")
+                .font(.paperlogy(15, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+            Text("합계 \(BriefingFormat.won(briefing.totals?.marketValue))")
+                .font(.paperlogy(13))
+                .foregroundStyle(AppTheme.textSecondary)
+            ForEach(briefing.holdings ?? []) { holding in
+                let verdict = briefing.verdict(for: holding.code)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(holding.name) · \(verdict?.label ?? "관망")")
+                        .font(.paperlogy(14, weight: .semibold))
+                        .foregroundStyle(AppTheme.textPrimary)
+                    if holding.unavailable == true || holding.prevClose == nil {
+                        Text("데이터 없음")
+                            .font(.paperlogy(12))
+                            .foregroundStyle(AppTheme.textSecondary)
+                    } else {
+                        Text("\(BriefingFormat.qty(holding.qty)) · 종가 \(BriefingFormat.won(holding.prevClose)) · \(BriefingFormat.percent(holding.changePct))")
+                            .font(.paperlogy(12))
+                            .foregroundStyle(AppTheme.textSecondary)
+                        Text("평가액 \(BriefingFormat.won(holding.marketValue))\(holding.pnl == nil ? "" : " · 손익 \(BriefingFormat.won(holding.pnl))")")
+                            .font(.paperlogy(12))
+                            .foregroundStyle(AppTheme.textSecondary)
+                    }
+                    if let reason = verdict?.reasonCodes?.first {
+                        Text(reason)
+                            .font(.paperlogy(11))
+                            .foregroundStyle(AppTheme.accent)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var mosBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("MOS 진입 후보 \(briefing.mos?.enterCount ?? 0)건 · 알림 전용")
+                .font(.paperlogy(15, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+            ForEach((briefing.mos?.items ?? []).prefix(6)) { item in
+                Text("\(item.name) · \(item.label ?? ((item.Enter == true) ? "진입 후보" : "관찰"))")
+                    .font(.paperlogy(13))
+                    .foregroundStyle(AppTheme.textPrimary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var macroBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("매크로")
+                .font(.paperlogy(15, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+            if briefing.macro?.unavailable == true {
+                Text("매크로 데이터를 가져오지 못했습니다.")
+                    .font(.paperlogy(12))
+                    .foregroundStyle(AppTheme.textSecondary)
+            } else {
+                Text("VIX \(briefing.macro?.vix.map { String(format: "%.1f", $0) } ?? "데이터 없음") · USD/KRW \(briefing.macro?.usdKrw.map { String(format: "%.1f", $0) } ?? "데이터 없음")")
+                    .font(.paperlogy(12))
+                    .foregroundStyle(AppTheme.textSecondary)
+                Text("FRED \(moodLabel(briefing.macro?.fredMood))")
+                    .font(.paperlogy(12))
+                    .foregroundStyle(AppTheme.textSecondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var usBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("야간 미국장 · 정규장 종가")
+                .font(.paperlogy(15, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+            if briefing.usOvernight?.unavailable == true {
+                Text("미국장 데이터를 가져오지 못했습니다.")
+                    .font(.paperlogy(12))
+                    .foregroundStyle(AppTheme.textSecondary)
+            } else {
+                ForEach(briefing.usOvernight?.items ?? []) { item in
+                    if item.unavailable == true || item.close == nil {
+                        Text("\(item.name ?? item.symbol) · 데이터 없음")
+                            .font(.paperlogy(12))
+                            .foregroundStyle(AppTheme.textSecondary)
+                    } else {
+                        Text("\(item.name ?? item.symbol) \(String(format: "%.2f", item.close ?? 0)) · \(BriefingFormat.percent(item.changePct))")
+                            .font(.paperlogy(12))
+                            .foregroundStyle(AppTheme.textPrimary)
+                    }
+                }
+                if let context = briefing.usOvernight?.context, !context.isEmpty {
+                    Text(context)
+                        .font(.paperlogy(11))
+                        .foregroundStyle(AppTheme.textSecondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var newsBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("뉴스")
+                .font(.paperlogy(15, weight: .semibold))
+                .foregroundStyle(AppTheme.textPrimary)
+            let items = (briefing.news?.general ?? []) + (briefing.news?.byTicker?.values.flatMap { $0 } ?? [])
+            if items.isEmpty {
+                Text(briefing.news?.unavailable == true ? "뉴스를 가져오지 못했습니다." : "표시할 뉴스가 없습니다.")
+                    .font(.paperlogy(12))
+                    .foregroundStyle(AppTheme.textSecondary)
+            } else {
+                ForEach(Array(items.prefix(6))) { item in
+                    if let url = URL(string: item.url) {
+                        Link(destination: url) {
+                            Text(item.title)
+                                .font(.paperlogy(12))
+                                .foregroundStyle(AppTheme.textPrimary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func moodLabel(_ mood: String?) -> String {
+        switch mood {
+        case "risk_on": return "유동성 우호"
+        case "risk_off": return "유동성 부담"
+        case "mixed": return "혼조"
+        default: return "데이터 없음"
+        }
+    }
 }
