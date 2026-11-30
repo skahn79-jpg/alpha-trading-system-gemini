@@ -37,7 +37,9 @@ const {
   getMosMacroSnapshot,
   applyMacroToScoreInput,
   rho60VsIndex,
+  MOS_BOARD_WATCHLIST,
 } = require("./lib/alerts");
+const { createBriefingRouter } = require("./lib/alerts/briefingRoutes");
 const { buildLiqMap } = require("./liqmap.js");
 const evolver = require("./evolve.js");
 const dartFund = require("./dart-fund.js");
@@ -3112,6 +3114,8 @@ app.get("/api/alerts/mos/meta", (req, res) => {
       macro: "GET /api/alerts/mos/macro",
       board: "GET /api/alerts/mos/board",
       score: "POST /api/alerts/mos/score",
+      briefingLatest: "GET /api/alerts/briefing/latest",
+      briefingMorning: "GET /api/alerts/briefing/morning",
     },
     note: "Alerts/scoring only. Board/score auto-fill VIX/FX/KR-US gap (+ρ60 on board). wouldExecEnter always false while paperLive is false.",
   });
@@ -3164,17 +3168,29 @@ app.post("/api/alerts/mos/score", async (req, res) => {
 
 
 
+// GET /api/alerts/mos/macro — VIX / FX / KR-US gap snapshot (alerts only, no orders)
+app.get("/api/alerts/mos/macro", async (req, res) => {
+  try {
+    const force = String(req.query.refresh || "") === "1";
+    const macro = await getMosMacroSnapshot({ force });
+    const kospiPoints = Array.isArray(macro.kospi) ? macro.kospi.length : 0;
+    const rest = { ...macro };
+    delete rest.kospi;
+    res.json({
+      ok: true,
+      paperLive: MOS_PAPER_LIVE,
+      ...rest,
+      kospiPoints,
+    });
+  } catch (err) {
+    console.warn("[mos/macro]", err.message);
+    res.status(502).json({ ok: false, error: "MACRO_UNAVAILABLE", unavailable: true });
+  }
+});
+
 // GET /api/alerts/mos/board — Dashboard MOS opportunity strip (KR watchlist, alerts only)
 const MOS_BOARD_CACHE = { at: 0, data: null };
 const MOS_BOARD_TTL_MS = 5 * 60 * 1000;
-const MOS_BOARD_WATCHLIST = [
-  { code: "005930", name: "삼성전자", sectorId: "KR_SEMIS_IT", market: "KR" },
-  { code: "000660", name: "SK하이닉스", sectorId: "KR_SEMIS_IT", market: "KR" },
-  { code: "005380", name: "현대차", sectorId: "KR_AUTO_BATT", market: "KR" },
-  { code: "051910", name: "LG화학", sectorId: "KR_CHEM", market: "KR" },
-  { code: "097950", name: "CJ제일제당", sectorId: "KR_FOOD_BEV", market: "KR" },
-  { code: "105560", name: "KB금융", sectorId: "KR_FINANCIALS", market: "KR" },
-];
 
 function mosDiscountFromCandles(candles) {
   if (!Array.isArray(candles) || candles.length < 30) return null;
@@ -3295,6 +3311,8 @@ app.get("/api/alerts/mos/board", async (req, res) => {
   }
 });
 
+// 평일 08:00 KST 아침 브리핑 — 알림·분석 전용. 주문 엔드포인트를 호출하지 않는다.
+app.use("/api/alerts/briefing", createBriefingRouter({ fetchDailyCandles }));
 
 // ── 자체 발굴 기법 (유전 알고리즘 진화) ──
 // GET /api/evolve/strategies — 현재 세대의 우수 발굴 기법 목록
@@ -4144,6 +4162,8 @@ if (require.main === module) {
 ║  GET /api/alerts/mos/macro        MOS 매크로 스냅샷     ║
 ║  POST /api/alerts/mos/score       MOS 기회 스코어       ║
 ║  GET /api/alerts/mos/board        MOS 대시보드 보드     ║
+║  GET /api/alerts/briefing/latest  아침 브리핑 최신      ║
+║  POST /api/alerts/briefing/morning 아침 브리핑 생성     ║
 ║                                                      ║
 ║  [국민연금 - DART]                                   ║
 ║  GET /api/nps?days=60             국민연금 변동 종목  ║

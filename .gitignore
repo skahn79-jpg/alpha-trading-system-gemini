@@ -80,3 +80,6 @@ dist/
 
 .DS_Store
 
+# Generated morning briefings (local/Mac). Do not commit runtime payloads.
+data/morning-briefings/*.json
+
