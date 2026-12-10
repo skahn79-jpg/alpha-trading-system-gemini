@@ -143,13 +143,23 @@ node scripts/export-trading-horizon-analysis.js market-close.json krx-calendar.j
 - `ULTRA_SHORT`, `SHORT`, `MEDIUM`, `LONG`은 각각 1·5·20·60거래일이다. 캘린더에서 확인할 수 없는 목표일은 `null`로 두고 달력 상태와 원인을 기록한다. 캘린더 파일을 생략하면 모든 목표일이 대기 상태다.
 - 네 기간은 동일한 장 종료 관측값을 참조한다. 새 스냅샷은 기존 기술점수와 20일선 이격률·RSI·거래량 비율·ATR(14)·저항선을 함께 제공한다. 기존 스냅샷에 이 항목이 없으면 결측으로 표시한다.
 - 손절 참고값은 종가 − 2 × ATR(14)이다. 기존 저항선이 종가보다 높고 손절 참고값이 유효할 때만 (저항선 − 종가) ÷ (종가 − 손절 참고값)을 제공한다. 이 값은 네 기간의 확률이나 목표가를 의미하지 않는다.
-- 원천 데이터가 없는 시장 국면과 업종 상대강도는 `missingData`에 표시한다. 기간별 확률과 모델 버전은 단계 6까지 `null`이다.
+- 원천 데이터가 없는 시장 국면과 업종 상대강도는 `missingData`에 표시한다. 예측 로그 없이 내보내면 기간별 확률과 모델 버전은 `null`이다.
 
 기존 `analyzeCandles` 점수는 삭제하지 않음.
 
 ### 단계 6 — 기간별 확률 모델
 
-단계 2·3 완료 후에만. 레거시 달력 7일과 학습 데이터를 섞지 않음.
+장 종료 스냅샷, 검증된 KRX 캘린더, 기존 예측 로그를 읽어 기간별 로지스틱 모델을 계산한다.
+
+```sh
+node scripts/export-trading-horizon-analysis.js market-close.json krx-calendar.json data/ai-predictions.json
+node scripts/export-trading-horizon-analysis.js market-close.json krx-calendar.json --postgres
+```
+
+- `--postgres`는 기존 `PREDICTION_DATABASE_URL`과 저장소의 읽기 경로를 사용한다. 결과는 stdout으로 출력하며 로그와 기존 모델을 수정하지 않는다.
+- 학습은 정확히 일치하는 기간·거래일 수·피처 버전별로 나눈다. 확정 목표일과 종가로 채점이 완료된 기록 중 목표일이 분석 기준 거래일보다 이르고, 채점이 `dataAsOf`까지 끝난 기록을 사용한다. 레거시 7일·기간 누락·미채점 행은 제외한다.
+- 같은 종목·기간·기준 거래일의 중복 표본은 한 번만 사용한다. 유효 표본 20개 이상과 상승·비상승 사례가 모두 있어야 학습한다. 확정 목표일이나 유효 피처가 없으면 확률을 출력하지 않는다.
+- 결과는 `analyses[].horizons[]`에 기록한다. 기존 최상위 `horizons`는 모든 종목에 공통인 일정이다. 모델 출력은 목표일 종가가 기준 종가보다 높을 확률과 그 보완 확률이며, 동가는 비상승에 포함된다. 표본 수는 검증 성과를 뜻하지 않으며, 워크포워드와 확률 보정은 단계 7에서 다룬다.
 
 ### 단계 7 — 백테스트 및 확률 보정
 

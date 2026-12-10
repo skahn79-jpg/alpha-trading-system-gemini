@@ -1156,6 +1156,7 @@ module.exports = {
   processMatured: (...args) => defaultPredictor.processMatured(...args),
   getModelStats: (...args) => defaultPredictor.getModelStats(...args),
   buildFeatures,
+  predictProb,
   trainFromHistory: (...args) => defaultPredictor.trainFromHistory(...args),
   readTargetDateStatus,
   UNSPECIFIED_MODEL_VERSION,
