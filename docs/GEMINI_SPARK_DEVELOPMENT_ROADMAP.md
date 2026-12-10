@@ -112,6 +112,17 @@
 | OHLCV + 피처 + `featureFormulaVersion` | 앱 |
 | 종목 화이트리스트, 자격증명 제외 | 운영 |
 
+로컬 JSON 내보내기 명령을 사용한다.
+
+```sh
+node scripts/export-market-close-snapshot.js market-data.json allowed-symbols.json
+```
+
+- `market-data.json`의 최상위 필드는 `tradingDate`, `dataAsOf`, `series`다. `series`의 각 항목은 6자리 문자열 `symbol`과 `candles` 배열을 갖는다.
+- 각 봉은 `date`, 숫자형 `open/high/low/close/volume`, 관측 시각 `dataAsOf`, 출처에서 확인한 `isFinal: true`와 `marketSession: "CLOSED"`를 갖는다. 타임스탬프는 초 단위 `YYYY-MM-DDTHH:mm:ss+09:00`을 사용한다. 종목별로 대상 거래일 봉을 포함해 최소 5개 봉을 제공한다.
+- `allowed-symbols.json`은 운영자가 별도로 관리하는 6자리 종목 코드 문자열 배열이다. 허용 목록 밖 종목, 미확정 봉, 대상일 이후 봉이나 스냅샷 시각 이후 관측된 봉이 있으면 명령은 실패하고 stdout은 비어 있다.
+- 출력에는 스냅샷 기준 시각 `dataAsOf`, 확정 상태, 피처 산식 버전, 종목별 대상일 OHLCV와 해당 봉의 관측 시각이 포함된다. 출력은 stdout으로 내보내며, 입력 파일과 저장소를 수정하지 않는다. 명령은 입력의 확정 표시와 관측 시각을 검증하지만 원천 시세의 진위까지 확인하지는 않는다.
+
 정규장 IVU10140 1회 비교는 별도 지시. 파서 확정 전 수정 없음.
 
 ### 단계 5 — 1·5·20·60거래일 분석 구조
