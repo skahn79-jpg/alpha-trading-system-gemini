@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/prediction-postgres-storage]
   pull_request:
     branches: [main]
 
@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   web:
+    if: github.ref != 'refs/heads/codex/prediction-postgres-storage'
     name: Web build
     runs-on: ubuntu-latest
     steps:
@@ -31,7 +32,40 @@ jobs:
       - name: Build web client
         run: npm run build
 
+  prediction-storage:
+    name: Prediction storage
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: prediction_test
+          POSTGRES_PASSWORD: prediction_test
+          POSTGRES_DB: prediction_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U prediction_test -d prediction_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Test prediction storage
+        env:
+          PREDICTION_TEST_DATABASE_URL: postgresql://prediction_test:prediction_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/prediction_test
+        run: npm run test:prediction-storage
+
   ios-simulator:
+    if: github.ref != 'refs/heads/codex/prediction-postgres-storage'
     name: iOS Simulator build
     runs-on: macos-14
     steps:

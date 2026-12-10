@@ -7,6 +7,8 @@
     "dev": "npm run sync:ios && concurrently \"npm run server\" \"npm run client\"",
     "server": "node server.js",
     "test": "node --test test/*.test.js",
+    "test:prediction-storage": "node --test test/prediction-postgres.test.js test/predictor-stage1.test.js test/storage-lock.test.js test/calendar-target-status.test.js",
+    "prediction-store:init": "node scripts/init-prediction-store.js",
     "kb:check": "node scripts/kb-check.mjs",
     "auth:hash-password": "node scripts/hash-password.mjs",
     "server:watch": "nodemon server.js",
