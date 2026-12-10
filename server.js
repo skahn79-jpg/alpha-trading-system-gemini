@@ -26,6 +26,9 @@ const { fetchNpsChanges, fetchNpsForStock } = require("./dart.js");
 const { judgeBatch, computeStats, computeWeights, scoreSignal } = require("./simulation.js");
 const { createServerPredictor } = require("./lib/storage/prediction-postgres");
 const aiPredictor = createServerPredictor();
+const { runPredictionWalkForward } = require("./lib/backtest/prediction-walk-forward");
+const { HORIZON_TRADING_DAYS } = require("./lib/calendar/calendar-provider");
+const { formatKstDateTimeIso } = require("./lib/calendar/kst");
 const { buildTradeReport } = require("./trade.js");
 const { buildMacroReport } = require("./macro.js");
 const { volumeProfile, patternOutlook, buildCommentary } = require("./chartlab.js");
@@ -505,6 +508,23 @@ app.get("/api/predict/:code", async (req, res) => {
     const payload = buildKisErrorPayload(err, "AI_PREDICT");
     console.error("[ai-predict]", payload);
     res.status(payload.status || 500).json(payload);
+  }
+});
+
+// 기존 예측 로그의 읽기 전용 워크포워드 검증.
+app.get("/api/ai/backtest/:code", async (req, res) => {
+  const symbol = req.params.code;
+  const horizon = req.query.horizon ?? "SHORT";
+  if (!/^[0-9]{6}$/.test(symbol) || typeof horizon !== "string" || !Object.hasOwn(HORIZON_TRADING_DAYS, horizon)) {
+    return res.status(400).json({ ok: false, error: "PREDICTION_BACKTEST_INVALID_INPUT" });
+  }
+  res.set("Cache-Control", "no-store");
+  try {
+    const asOf = formatKstDateTimeIso(new Date());
+    const records = await aiPredictor.listPredictionRecords();
+    res.json({ ok: true, ...runPredictionWalkForward(records, { symbol, horizon, asOf }) });
+  } catch {
+    res.status(503).json({ ok: false, error: "PREDICTION_BACKTEST_UNAVAILABLE" });
   }
 });
 

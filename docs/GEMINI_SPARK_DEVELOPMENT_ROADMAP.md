@@ -163,7 +163,12 @@ node scripts/export-trading-horizon-analysis.js market-close.json krx-calendar.j
 
 ### 단계 7 — 백테스트 및 확률 보정
 
-비용·생존편향·`adjustmentStatus` 명시. 웹 Backtest 예시 UI를 실제 엔진으로 교체할 때는 영속 로그를 쓴다.
+웹 백테스트 탭은 `GET /api/ai/backtest/:code?horizon=SHORT`에서 선택한 종목과 기간의 예측 로그를 검증한다. 서버는 현재 설정의 Postgres 또는 로컬 JSON 로그를 읽는다. 레거시 달력 7일 기록은 제외한다.
+
+- 기존 워크포워드 엔진의 날짜 구간 생성기를 사용한다. 관측 거래일 최대 1,260개에서 겹치지 않는 완전한 평가 블록만 계산하며, 기간에 맞는 embargo를 둔다. 각 블록의 과거 구간을 모델 학습과 확률 보정으로 분리한다. 각각의 다음 구간이 열리기 전까지 채점이 완료된 라벨만 사용한다.
+- 확률은 5개 고정 구간별 과거 관측 빈도로 보정한다. 표본이 있는 구간은 원본 평균에 표본 5개의 가중치를 둔다. 보정 데이터가 없는 확률 구간은 원본을 사용하고 실제 보정 적용 수를 표시한다.
+- 선택 종목의 동일한 OOS 표본으로 보정 전후 방향 정확도와 Brier 점수를 계산한다. 두 개 이상의 평가 구간이 부족하면 화면에 부족 상태를 표시한다.
+- 기존 로그에는 검증된 체결가, 거래비용, 수정주가 이력과 생존편향 통제에 필요한 유니버스 자료가 없다. 결과에 `costsApplied=false`, `adjustmentStatus=UNKNOWN`, `survivorshipStatus=NOT_CONTROLLED`를 명시하고 체결 수익률을 산출하지 않는다.
 
 ### 단계 8 — Spark 자동 연동
 

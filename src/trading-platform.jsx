@@ -12836,23 +12836,69 @@ function FullScan({ stocks, quotes }) {
 
 
 function Backtest({ selected, stocks }) {
-  const name = getStockName(selected?.code, selected?.name, stocks);
+  const code = selected?.code;
+  const name = getStockName(code, selected?.name, stocks);
+  const [horizon, setHorizon] = useState("SHORT");
+  const [request, setRequest] = useState(null);
+  const supported = typeof code === "string" && /^[0-9]{6}$/.test(code);
+  const key = supported ? `${code}/${horizon}` : null;
+
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    setRequest({ key, result: null, error: false });
+    fetchJson(`/api/ai/backtest/${code}?horizon=${horizon}`, { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) setRequest({ key, result, error: false });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRequest({ key, result: null, error: true });
+      });
+    return () => controller.abort();
+  }, [key, code, horizon]);
+
+  const current = request?.key === key ? request : null;
+  const result = current?.result;
+  const percent = (value) => value == null ? "-" : `${(value * 100).toFixed(1)}%`;
+  const brier = (value) => value == null ? "-" : value.toFixed(4);
+
   return (
     <div className="panel">
-      <div className="panel-title">백테스트 — 고고저 빗각 돌파 신호</div>
+      <div className="panel-title">예측 로그 백테스트</div>
       <div className="panel-body">
-        <div className="card-grid">
-          <div className="card"><div className="card-title">대상</div><div className="value">{name}</div></div>
-          <div className="card"><div className="card-title">신호 발생</div><div className="value">32회</div></div>
-          <div className="card"><div className="card-title">5일 후 평균</div><div className="value up">+2.8%</div></div>
-          <div className="card"><div className="card-title">승률</div><div className="value up">62.5%</div></div>
-        </div>
-        <div className="footer-note">현재는 예시 결과입니다. 실제 백테스트는 /api/history/:code, OHLCV 저장, 신호 계산 API가 필요합니다.</div>
+        <label>
+          기간{" "}
+          <select className="select" value={horizon} onChange={(event) => setHorizon(event.target.value)}>
+            <option value="ULTRA_SHORT">1거래일</option>
+            <option value="SHORT">5거래일</option>
+            <option value="MEDIUM">20거래일</option>
+            <option value="LONG">60거래일</option>
+          </select>
+        </label>
+        {!supported && <div role="status">국내 종목을 선택해 주세요.</div>}
+        {key && !result && (
+          <div role="status">{current?.error ? "백테스트 결과를 불러오지 못했습니다." : "예측 로그를 검증하고 있습니다."}</div>
+        )}
+        {result && (
+          <>
+            {result.status === "INSUFFICIENT_OOS_FOLDS" && <div role="status">검증 가능한 평가 구간이 부족합니다.</div>}
+            {result.status === "CALIBRATION_OOS_SUPPORT_MISSING" && <div role="status">보정을 적용할 수 있는 평가 표본이 없습니다.</div>}
+            <div className="card-grid">
+              <div className="card"><div className="card-title">종목</div><div className="value">{name}</div></div>
+              <div className="card"><div className="card-title">평가 표본 / 구간</div><div className="value">{result.oosSampleCount} / {result.completedFoldCount}</div></div>
+              <div className="card"><div className="card-title">방향 정확도 (보정 전 → 후)</div><div className="value">{percent(result.rawAccuracy)} → {percent(result.calibratedAccuracy)}</div></div>
+              <div className="card"><div className="card-title">Brier 점수 (보정 전 → 후)</div><div className="value">{brier(result.rawBrier)} → {brier(result.calibratedBrier)}</div></div>
+            </div>
+            <div className="footer-note">
+              보정 적용 {result.calibratedSampleCount}건 · Brier 점수는 낮을수록 좋습니다.
+              수정주가 여부는 미확인이며, 생존편향 통제와 거래비용 반영은 적용하지 않았습니다.
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
 }
-
 
 
 const AXIOS_NEWS_KEYWORDS = [
