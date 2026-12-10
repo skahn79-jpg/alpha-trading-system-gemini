@@ -1,0 +1,29 @@
+name: Spark read API
+
+on:
+  push:
+    branches: [codex/spark-read-api]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/spark-read-api.yml"
+      - "lib/spark/**"
+      - "server.js"
+      - "test/spark-read-api.test.js"
+
+permissions:
+  contents: read
+
+jobs:
+  spark-read-api:
+    name: Spark read API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - name: Test Spark read-only access
+        run: node --test test/spark-read-api.test.js
