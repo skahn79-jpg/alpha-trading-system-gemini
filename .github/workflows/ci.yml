@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, codex/prediction-postgres-storage]
+    branches: [main, codex/prediction-postgres-storage, codex/trading-horizon-model]
   pull_request:
     branches: [main]
 
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   web:
-    if: github.ref != 'refs/heads/codex/prediction-postgres-storage'
+    if: github.ref != 'refs/heads/codex/prediction-postgres-storage' && github.ref != 'refs/heads/codex/trading-horizon-model'
     name: Web build
     runs-on: ubuntu-latest
     steps:
@@ -64,8 +64,13 @@ jobs:
           PREDICTION_TEST_DATABASE_URL: postgresql://prediction_test:prediction_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/prediction_test
         run: npm run test:prediction-storage
 
+      - name: Test horizon models and read-only Postgres export
+        env:
+          PREDICTION_TEST_DATABASE_URL: postgresql://prediction_test:prediction_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/prediction_test
+        run: node --test test/trading-horizon-model.test.js test/trading-horizon-analysis.test.js test/market-close-snapshot.test.js test/calendar-provider.test.js
+
   ios-simulator:
-    if: github.ref != 'refs/heads/codex/prediction-postgres-storage'
+    if: github.ref != 'refs/heads/codex/prediction-postgres-storage' && github.ref != 'refs/heads/codex/trading-horizon-model'
     name: iOS Simulator build
     runs-on: macos-14
     steps:
