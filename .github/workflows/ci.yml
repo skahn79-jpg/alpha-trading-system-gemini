@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, codex/prediction-postgres-storage, codex/trading-horizon-model]
+    branches: [main, codex/prediction-postgres-storage, codex/trading-horizon-model, codex/prediction-walk-forward]
   pull_request:
     branches: [main]
 
@@ -32,7 +32,19 @@ jobs:
       - name: Build web client
         run: npm run build
 
+      - name: Test prediction walk-forward and calibration
+        run: >-
+          node --test
+          test/prediction-walk-forward.test.js
+          test/backtest-walk-forward-validation.test.js
+          test/backtest-leakage.test.js
+          test/trading-horizon-model.test.js
+          test/trading-horizon-analysis.test.js
+          test/market-close-snapshot.test.js
+          test/auth-api.test.js
+
   prediction-storage:
+    if: github.ref != 'refs/heads/codex/prediction-walk-forward'
     name: Prediction storage
     runs-on: ubuntu-latest
     services:
@@ -70,7 +82,7 @@ jobs:
         run: node --test test/trading-horizon-model.test.js test/trading-horizon-analysis.test.js test/market-close-snapshot.test.js test/calendar-provider.test.js
 
   ios-simulator:
-    if: github.ref != 'refs/heads/codex/prediction-postgres-storage' && github.ref != 'refs/heads/codex/trading-horizon-model'
+    if: github.ref != 'refs/heads/codex/prediction-postgres-storage' && github.ref != 'refs/heads/codex/trading-horizon-model' && github.ref != 'refs/heads/codex/prediction-walk-forward'
     name: iOS Simulator build
     runs-on: macos-14
     steps:

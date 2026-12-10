@@ -349,3 +349,28 @@ test("POST /api/auth/login without Origin succeeds", async () => {
   assert.equal(json.authenticated, true);
   assertNoSecrets(text);
 });
+
+test("prediction backtest validates input and reads only after app authentication", async (t) => {
+  const oldKey = process.env.APP_API_KEY;
+  process.env.APP_API_KEY = "test-backtest-app-key";
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.APP_API_KEY;
+    else process.env.APP_API_KEY = oldKey;
+  });
+  const reader = t.mock.method(require("../predictor"), "listPredictionRecords", () => []);
+  const endpoint = `${baseUrl}/api/ai/backtest/005930`;
+  const headers = { "X-App-Key": "test-backtest-app-key" };
+  assert.equal((await fetch(endpoint)).status, 401);
+  assert.equal((await fetch(endpoint + "?horizon=LEGACY_7_CALENDAR_DAYS", { headers })).status, 400);
+  assert.equal(reader.mock.callCount(), 0);
+
+  const response = await fetch(endpoint + "?horizon=MEDIUM", { headers });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const result = await response.json();
+  assert.equal(result.symbol, "005930");
+  assert.equal(result.horizon, "MEDIUM");
+  assert.equal(result.status, "INSUFFICIENT_OOS_FOLDS");
+  assert.equal(result.rawBrier, null);
+  assert.equal(reader.mock.callCount(), 1);
+});
