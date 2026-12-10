@@ -84,7 +84,7 @@ jobs:
   ios-simulator:
     if: github.ref != 'refs/heads/codex/prediction-postgres-storage' && github.ref != 'refs/heads/codex/trading-horizon-model' && github.ref != 'refs/heads/codex/prediction-walk-forward'
     name: iOS Simulator build
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
