@@ -29,6 +29,7 @@ const aiPredictor = createServerPredictor();
 const { runPredictionWalkForward } = require("./lib/backtest/prediction-walk-forward");
 const { HORIZON_TRADING_DAYS } = require("./lib/calendar/calendar-provider");
 const { formatKstDateTimeIso } = require("./lib/calendar/kst");
+const { createSparkReadRouter } = require("./lib/spark/read-api");
 const { buildTradeReport } = require("./trade.js");
 const { buildMacroReport } = require("./macro.js");
 const { volumeProfile, patternOutlook, buildCommentary } = require("./chartlab.js");
@@ -97,6 +98,7 @@ app.use("/api", generalRateLimit);
 app.use("/api/ai", aiRateLimit, requireAppAuth);
 app.use("/api/alerts", requireAppAuth);
 app.use("/api/sim", requireAppAuth);
+app.use("/api/spark", createSparkReadRouter());
 
 // ── 단일 관리자 세션 인증 ────────────────────────────────────────
 // 로그인 실패 기준: 동일 IP 15분에 5회. 성공 요청은 카운트하지 않는다.

@@ -42,7 +42,7 @@
 | KB 시세 ↔ 분석 연결 | 없음 |
 | 고고저 서버/iOS | 웹만 |
 | 분봉 | 없음 |
-| Spark 조회 API | 없음 |
+| Spark 조회 API | 설정한 스냅샷·분석 파일을 읽는 종목별 GET |
 
 ---
 
@@ -172,7 +172,16 @@ node scripts/export-trading-horizon-analysis.js market-close.json krx-calendar.j
 
 ### 단계 8 — Spark 자동 연동
 
-`/api/spark/*` 또는 파일. 주문 경로 없음.
+기존 JSON 산출물을 다음 읽기 전용 경로에서 조회한다.
+
+| 경로 | 응답 |
+|------|------|
+| `GET /api/spark/snapshot/:symbol` | 지정 종목의 확정 OHLCV, 피처, 관측 시각 |
+| `GET /api/spark/analysis/:symbol` | 같은 스냅샷 기준의 기간별 목표일, 기술 지표, 저장된 확률이 있는 경우 해당 확률 |
+
+서버에 `SPARK_SNAPSHOT_PATH`와 `SPARK_ANALYSIS_PATH`로 기존 내보내기 파일 경로를 지정하고, `SPARK_ALLOWED_SYMBOLS`에는 쉼표로 구분한 6자리 코드를 지정한다. 기존 앱 키와 다른 `SPARK_READ_API_KEY`를 설정하고 클라이언트는 `X-Spark-Key` 헤더를 보낸다. 필수 설정이 없으면 조회는 비활성 상태다.
+
+스냅샷과 분석은 같은 기준일·기준 시각·피처 버전에서 생성한 파일을 사용한다. 운영자가 산출물을 교체하는 중에 서로 다른 기준의 파일이 보이면 분석 조회는 503을 반환한다. API는 기존 파일에서 허용된 필드만 읽으며, 조회 중 시세 호출이나 학습을 실행하지 않는다.
 
 수급·뉴스 본문·KB 파서·iOS 조회 on은 사용자 승인 게이트. 주문 활성화는 로드맵에 넣지 않는다.
 
