@@ -24,7 +24,8 @@ const { analyzeCandles } = require("./analysis.js");
 const { buildPredictOptsFromCandles } = require("./lib/calendar/candle-meta");
 const { fetchNpsChanges, fetchNpsForStock } = require("./dart.js");
 const { judgeBatch, computeStats, computeWeights, scoreSignal } = require("./simulation.js");
-const aiPredictor = require("./predictor.js");
+const { createServerPredictor } = require("./lib/storage/prediction-postgres");
+const aiPredictor = createServerPredictor();
 const { buildTradeReport } = require("./trade.js");
 const { buildMacroReport } = require("./macro.js");
 const { volumeProfile, patternOutlook, buildCommentary } = require("./chartlab.js");
@@ -495,7 +496,7 @@ app.get("/api/predict/:code", async (req, res) => {
     }
     const analysis = analyzeCandles(candles);
     const close = Number(candles[0]?.close) || 0;
-    const prediction = aiPredictor.predict(code, analysis, close, buildPredictOptsFromCandles(candles));
+    const prediction = await aiPredictor.predict(code, analysis, close, buildPredictOptsFromCandles(candles));
     // 만기된 과거 예측 채점 + 가중치 자동 학습 (요청당 소량 처리)
     aiPredictor.processMatured((c, n) => fetchDailyCandles(c, n), { maxPerRun: 5 })
       .catch((e) => console.error("[ai-learn]", e.message));
@@ -509,9 +510,9 @@ app.get("/api/predict/:code", async (req, res) => {
 
 // AI 모델 상태/성적표
 // GET /api/predict-model
-app.get("/api/predict-model", (req, res) => {
+app.get("/api/predict-model", async (req, res) => {
   try {
-    res.json({ ok: true, ...aiPredictor.getModelStats() });
+    res.json({ ok: true, ...await aiPredictor.getModelStats() });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
@@ -4120,7 +4121,7 @@ if (require.main === module) {
             const candles = await fetchDailyCandles(code, 260);
             const newest = [...candles].sort((a, b) => String(b.date).localeCompare(String(a.date)));
             const analysis = analyzeCandles(newest);
-            aiPredictor.predict(code, analysis, Number(newest[0]?.close), buildPredictOptsFromCandles(newest));
+            await aiPredictor.predict(code, analysis, Number(newest[0]?.close), buildPredictOptsFromCandles(newest));
           } catch { /* 개별 실패 무시 */ }
         }
       } catch (e) {

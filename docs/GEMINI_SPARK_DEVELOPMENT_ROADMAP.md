@@ -88,12 +88,19 @@
 
 원래 단계 2 항목은 단계 1에서 구현되었다.
 
-### 단계 3 — 예측 로그 외부 영속화 (이후)
+### 단계 3 — 예측 로그 외부 영속화
 
 | 항목 | 담당 |
 |------|------|
-| Render 디스크 밖 저장 (Postgres 1순위 후보) | 앱 |
+| Postgres 예측 로그·모델 저장 및 JSON 가져오기 | 구현 |
 | 로컬 JSON은 단계 1에서 구현됨. 재배포 시 휘발은 여전 | — |
+
+예측 로그와 모델은 한 행에 저장한다. 변경은 읽은 revision이 일치할 때만 한 번에 커밋한다. 동일 예측 생성이 경합하면 최대 세 번 확인한다. 채점이나 학습이 경합하면 해당 변경을 버리고 다음 호출에서 최신 상태로 다시 처리한다.
+
+1. 기존 JSON에서 전환할 때는 JSON을 쓰는 앱을 중지하고 파일을 백업한다.
+2. 초기화 권한이 있는 DB 연결을 `PREDICTION_MIGRATION_DATABASE_URL`로 지정한다. 기존 데이터를 가져오려면 `npm run prediction-store:init -- --from-json data/ai-predictions.json data/ai-model.json`을 실행한다. 모델 경로를 생략하면 예측 파일 옆의 `ai-model.json`을 사용하고, 그 파일이 없으면 모델 없이 가져온다. 새 저장소는 `npm run prediction-store:init -- --empty`로 초기화한다. 이미 초기화된 저장소에 재실행해도 기존 행을 보존한다.
+3. 서버에서 `PREDICTION_DATABASE_URL`을 설정한다. 런타임 DB 역할에는 대상 스키마 사용 권한과 `prediction_store`의 SELECT·UPDATE 권한이 필요하다. 환경변수를 생략하면 기존 JSON 저장소를 사용한다. Postgres를 선택한 상태에서 DB 오류는 예측 API에 반환된다.
+4. `npm run test:prediction-storage`로 로컬 계약을 검증한다. CI는 일회용 Postgres에서 JSON 가져오기, 재실행, 경합 중복 제거, 채점 및 모델 저장을 함께 확인한다.
 
 오류 로그를 더 쌓은 뒤 기간별 모델을 확장하지 않는다.
 
