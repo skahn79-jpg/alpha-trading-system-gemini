@@ -2,7 +2,7 @@ name: Market close snapshot
 
 on:
   push:
-    branches: [codex/market-close-snapshot]
+    branches: [codex/market-close-snapshot, codex/trading-horizon-analysis]
   pull_request:
     branches: [main]
     paths:
@@ -10,6 +10,9 @@ on:
       - "lib/spark/market-close-snapshot.js"
       - "scripts/export-market-close-snapshot.js"
       - "test/market-close-snapshot.test.js"
+      - "lib/spark/trading-horizon-analysis.js"
+      - "scripts/export-trading-horizon-analysis.js"
+      - "test/trading-horizon-analysis.test.js"
       - "analysis.js"
       - "predictor.js"
       - "lib/calendar/**"
@@ -28,3 +31,5 @@ jobs:
         with:
           node-version: "20"
       - run: node --test test/market-close-snapshot.test.js test/predictor-stage1.test.js test/kst-calendar.test.js
+      - name: Trading horizon and calendar tests
+        run: node --test test/trading-horizon-analysis.test.js test/market-close-snapshot.test.js test/calendar-provider.test.js test/calendar-integrity.test.js

@@ -134,6 +134,17 @@ node scripts/export-market-close-snapshot.js market-data.json allowed-symbols.js
 | ATR 손절·손익비 표시 | 앱 |
 | 업종 상대강도 | 앱 |
 
+장 종료 스냅샷과 기존 KRX 캘린더 JSON을 입력해 분석 구조를 내보낸다.
+
+```sh
+node scripts/export-trading-horizon-analysis.js market-close.json krx-calendar.json
+```
+
+- `ULTRA_SHORT`, `SHORT`, `MEDIUM`, `LONG`은 각각 1·5·20·60거래일이다. 캘린더에서 확인할 수 없는 목표일은 `null`로 두고 달력 상태와 원인을 기록한다. 캘린더 파일을 생략하면 모든 목표일이 대기 상태다.
+- 네 기간은 동일한 장 종료 관측값을 참조한다. 새 스냅샷은 기존 기술점수와 20일선 이격률·RSI·거래량 비율·ATR(14)·저항선을 함께 제공한다. 기존 스냅샷에 이 항목이 없으면 결측으로 표시한다.
+- 손절 참고값은 종가 − 2 × ATR(14)이다. 기존 저항선이 종가보다 높고 손절 참고값이 유효할 때만 (저항선 − 종가) ÷ (종가 − 손절 참고값)을 제공한다. 이 값은 네 기간의 확률이나 목표가를 의미하지 않는다.
+- 원천 데이터가 없는 시장 국면과 업종 상대강도는 `missingData`에 표시한다. 기간별 확률과 모델 버전은 단계 6까지 `null`이다.
+
 기존 `analyzeCandles` 점수는 삭제하지 않음.
 
 ### 단계 6 — 기간별 확률 모델
